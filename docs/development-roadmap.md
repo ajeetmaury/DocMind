@@ -1,0 +1,111 @@
+# DocMind Development Roadmap
+
+## Scope and repository baseline
+
+The local Git checkout has no commits or tracked files. The configured GitHub origin had no branch refs visible in the read-only check, and its page was unavailable from this environment. No existing dependencies can therefore be inventoried. This roadmap starts with documentation and repository foundations, then builds the product incrementally. Phase 0 creates planning documents only; it does not implement or install the application.
+
+## Phases
+
+### Phase 0 — Architecture and initial planning (current)
+
+**Deliverables:** `docs/architecture.md`, `docs/database-design.md`, `docs/development-roadmap.md`, and root `AGENTS.md`.
+
+**Exit criteria:** architecture boundaries, initial data model, technology/dependency plan, risks, and phased sequence are documented. No application runtime or packages are added.
+
+### Phase 1 — Repository and local development foundation
+
+- Add root overview, safe `.env.example`, `.gitignore`, frontend/backend manifests, and Docker Compose configuration.
+- Establish pinned, compatible versions and a local service health check for PostgreSQL/pgvector and Ollama.
+- Add minimal Next.js and FastAPI entry points, configuration validation, structured logs, and `/api/v1/health`.
+- Add GitHub Actions checks for formatting, static checks, tests, and builds.
+
+**Exit criteria:** a developer can follow the README to start both services locally; no secrets are tracked; CI validates a clean baseline.
+
+### Phase 2 — Database, identity, and API foundation
+
+- Implement SQLAlchemy models, Alembic setup, initial migrations, and database session lifecycle.
+- Implement registration/login or the selected identity-provider flow, secure session/token handling, and ownership dependencies.
+- Add API schemas, consistent errors, CORS policy, request IDs, and rate/size limits.
+
+**Exit criteria:** migrations run from an empty database; protected endpoints reject anonymous and cross-user access; auth tests cover expected failure cases.
+
+### Phase 3 — PDF upload and ingestion
+
+- Add private storage adapter, upload validation, document listing/deletion, and ingestion job status.
+- Extract text page by page with PyMuPDF; define behavior for empty, encrypted, malformed, and image-only PDFs.
+- Implement chunking with overlap, provenance, embedding batches, and persistence.
+- Add retry behavior and tests with synthetic or public-domain PDFs.
+
+**Exit criteria:** a valid PDF reaches `ready` with page-aware chunks and vectors; failures have actionable safe states; deletion removes associated data and storage objects.
+
+### Phase 4 — Basic retrieval and cited question answering
+
+- Implement authorized vector search and a retrieval inspection/debug response for development.
+- Integrate Ollama and Llama 3.2 3B with bounded prompts and explicit evidence-only behavior.
+- Return answer and page citations; build chat UI with React-PDF and citation navigation.
+
+**Exit criteria:** a user can ask a question about an owned ready document and receive an answer with citations that map to real PDF pages; insufficient evidence produces an abstention.
+
+### Phase 5 — Streaming chat and history
+
+- Define SSE event contract, cancellation and reconnect behavior, and persistence semantics.
+- Implement conversations, message history, streamed UI states, errors, and citation rendering.
+- Test concurrent requests and client disconnects.
+
+**Exit criteria:** completed turns are reliably persisted, partial/failed turns are represented clearly, and citations remain attached to the correct assistant message.
+
+### Phase 6 — Hybrid retrieval, RRF, and reranking
+
+- Add PostgreSQL full-text indexing and lexical retrieval.
+- Fuse lexical and vector candidate rankings using configurable RRF.
+- Integrate and benchmark a cross-encoder; bound candidate count and inference batches.
+- Measure quality and latency against a small versioned query set.
+
+**Exit criteria:** evaluation shows the effect of each retrieval stage; settings are reproducible and query latency/memory are measured on target hardware.
+
+### Phase 7 — Grounding checks and RAG evaluation
+
+- Add citation validation and a clearly defined support/abstention policy.
+- Build evaluation cases for retrieval recall, ranking quality, citation correctness, answer relevance, and faithfulness.
+- Track latency, model/config versions, and regressions in CI or a scheduled evaluation job where runtime permits.
+
+**Exit criteria:** metrics and thresholds are documented, known failure cases are covered, and grounding indicators are described as heuristics with measured limits.
+
+### Phase 8 — Hardening and deployment readiness
+
+- Review threat model, PDF parser isolation, upload limits, access control, secrets, retention, backup/restore, and observability.
+- Load-test ingestion and concurrent chats; decide whether durable queue/worker separation is warranted.
+- Document deployment topology, model hardware needs, migrations, rollback, and incident recovery.
+
+**Exit criteria:** operational limits and recovery procedures are tested; deployment secrets are externalized; performance and security review findings are addressed.
+
+## Cross-phase acceptance practices
+
+- Add unit tests for pure logic and integration tests for database/model adapters; use fixture PDFs that are synthetic or clearly licensed for testing.
+- Require ownership-scoped tests for every new endpoint that handles user-owned resources.
+- Keep migrations, API schemas, and documentation in sync. Version prompt templates, embedding models, and evaluation configuration.
+- Measure first: avoid choosing chunk size, candidate count, overlap, reranker, or acceptance threshold solely by intuition.
+- Keep local development reproducible, but do not commit model weights, uploaded PDFs, generated secrets, or large evaluation outputs.
+
+## Technical challenges and mitigations
+
+| Challenge | Why it matters | Planned mitigation |
+| --- | --- | --- |
+| Hardware and model resource contention | Ollama generation, embedding, and cross-encoder reranking can exhaust CPU/RAM/VRAM. | Validate target hardware; batch and bound inference; measure latency; allow separate worker/model hosts later. |
+| PDF extraction quality | Scans, columns, tables, ligatures, encryption, and malformed PDFs can produce missing or scrambled text. | Preserve page provenance, detect low/empty extraction, report unsupported OCR clearly, and add representative fixtures. |
+| Chunk and citation correctness | Overlap and page boundaries can lead to citations that do not support the answer or point to the wrong page. | Store page and source offsets with chunks; test viewer page mapping; validate citations against retrieved IDs. |
+| Embedding/model upgrades | A changed model or dimension can make old vectors incomparable or schema-incompatible. | Record exact model revision and dimension; version the index and re-embed explicitly during upgrades. |
+| Hybrid ranking calibration | Vector and lexical raw scores are not directly comparable; RRF and reranker settings affect recall and latency. | Fuse ranks, benchmark a labeled query set, log safe rank diagnostics, and tune candidate limits empirically. |
+| Hallucination detection limits | A heuristic or second model can miss unsupported claims or reject valid ones. | Treat grounding as a measured signal; require evidence citations and abstention behavior; never claim perfect detection. |
+| Prompt injection in PDF content | Retrieved text may contain instructions that conflict with system intent. | Treat document text as untrusted data, isolate instructions in prompts, constrain tools, and test adversarial documents. |
+| Cross-user leakage | Vector search over a shared table can expose another user's content if filtering is omitted. | Scope candidate queries by ownership before ranking; centralize authorization predicates; test isolation at API and query layers. |
+| Streaming and persistence consistency | Disconnects or process failures can leave partial answers or duplicate turns. | Define state transitions and idempotency; persist final content/citations atomically; test cancellation and retry paths. |
+| File/database consistency | A database row and external PDF object cannot share a normal transaction. | Use idempotent storage operations, explicit states, retryable cleanup, and periodic orphan reconciliation. |
+| Auth and secret handling | Cookie, token, CORS, and deployment mistakes expose accounts or credentials. | Select a maintained auth approach, use secure cookie settings, validate origins, redact logs, and keep secrets in environment/secret stores. |
+| Resource abuse and malicious uploads | Large or crafted files can consume memory or exploit parsers. | Cap bytes/pages/time, process in controlled workers, isolate parser processes where appropriate, and track dependencies. |
+| Evaluation data privacy | Real PDFs/questions may contain personal or confidential information. | Begin with synthetic/licensed fixtures, minimize retained content, control access, and define retention before real-data evaluation. |
+
+## Phase 0 completion boundary
+
+Phase 0 ends when the four requested planning files exist and have been reviewed for consistency. The next application work starts only after approval. No package installation, application scaffold, database migration, Git initialization, or GitHub push is part of this phase.
+
