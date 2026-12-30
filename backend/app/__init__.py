@@ -1,2 +1,2 @@
-"""DocMind backend application package."""
+﻿"""DocMind backend application package."""
 

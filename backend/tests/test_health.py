@@ -1,4 +1,4 @@
-"""Tests for the DocMind API health endpoint."""
+﻿"""Tests for the DocMind API health endpoint."""
 
 from fastapi.testclient import TestClient
 

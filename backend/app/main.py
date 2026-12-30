@@ -1,4 +1,4 @@
-"""FastAPI application entry point for DocMind."""
+﻿"""FastAPI application entry point for DocMind."""
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware

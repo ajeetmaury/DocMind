@@ -1,7 +1,9 @@
-"""Environment-based configuration for the DocMind API."""
+﻿"""Environment-based configuration for the DocMind API."""
 
 from functools import lru_cache
+from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,12 +12,19 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="DOCMIND_",
-        env_file=".env",
+        env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     app_name: str = "DocMind API"
+    database_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("DATABASE_URL", "DOCMIND_DATABASE_URL"),
+        repr=False,
+    )
+    embedding_dimensions: int = 384
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
