@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.documents import router as documents_router
 from app.config import Settings, get_settings
 
 
@@ -15,6 +16,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Backend API for DocMind.",
         version="0.1.0",
     )
+    application.state.settings = configured_settings
+    application.include_router(documents_router, prefix="/api/v1")
+    # Compatibility with the unversioned paths in the Phase 3 request.
+    application.include_router(documents_router)
 
     application.add_middleware(
         CORSMiddleware,

@@ -59,6 +59,7 @@ class Document(TimestampMixin, Base):
         Index("ix_documents_owner_created_at", "owner_id", "created_at"),
         Index("ix_documents_owner_status", "owner_id", "status"),
         UniqueConstraint("storage_key", name="uq_documents_storage_key"),
+        UniqueConstraint("owner_id", "sha256", name="uq_documents_owner_sha256"),
         CheckConstraint("size_bytes >= 0", name="ck_documents_size_nonnegative"),
         CheckConstraint("page_count IS NULL OR page_count >= 0", name="ck_documents_page_count_nonnegative"),
         CheckConstraint(

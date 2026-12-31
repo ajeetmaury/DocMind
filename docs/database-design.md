@@ -6,11 +6,15 @@ PostgreSQL is the source of truth for identity, document metadata, extracted chu
 
 Use UUID primary keys, UTC timestamps, explicit foreign keys, and Alembic migrations. Enable `vector` and configure a matching vector dimension for `all-MiniLM-L6-v2` (384). Local development uses `pgvector/pgvector:pg16`; embeddings are not generated in Phase 2.
 
-### Phase 2 mapping
+### Phase 2 and Phase 3 mapping
 
-The ORM names `Chat` and `ChatDocument` map the requested chat API concepts to `chats` and `chat_documents`. `Chat` is the conversation entity from the design. `ChatDocument` links documents selected for a chat and supports ownership-scoped context selection. `Chunk` maps to `document_chunks`. The initial migration covers the six requested models; `ingestion_jobs` and `message_citations` remain planned additions for ingestion and cited-answer phases, and the application has no upload, extraction, authentication, or retrieval behavior yet.
+The ORM names `Chat` and `ChatDocument` map the requested chat API concepts to `chats` and `chat_documents`. `Chat` is the conversation entity from the design. `ChatDocument` links documents selected for a chat and supports ownership-scoped context selection. `Chunk` maps to `document_chunks`. Phase 3 keeps the existing `documents` table and adds a unique `(owner_id, sha256)` constraint for owner-scoped duplicate detection. Upload/extraction state uses existing `queued`, `processing`, `ready`, and `failed` values; extraction is synchronous and successful text-bearing PDFs are persisted as `ready`. No chunks are written in this phase.
 
 Chunk embeddings are nullable until ingestion writes them. This keeps the database ready for `vector(384)` without implying embeddings exist. Its cosine HNSW index is included as a starting point; retrieval performance must be measured on real corpus sizes before production tuning.
+
+## Phase 3 API and file lifecycle
+
+Upload requests use `multipart/form-data` with one `file` part and the temporary `X-User-ID` development header. The backend validates extension, MIME type, signature, size, parseability, and presence of text before creating a document row. It stores original name for display only, opaque storage key, MIME type, byte count, SHA-256, page count, status, and timestamps. Duplicate checks are owner-scoped and backed by a database uniqueness constraint. Deletion removes the owner-scoped row (cascading future derived rows), then idempotently removes the private file. If filesystem deletion fails after commit, an orphaned file may need operational cleanup.
 
 ## Entity relationship overview
 

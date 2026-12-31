@@ -25,6 +25,8 @@ class Settings(BaseSettings):
         repr=False,
     )
     embedding_dimensions: int = 384
+    max_upload_bytes: int = 20 * 1024 * 1024
+    document_storage_dir: Path = Path(__file__).resolve().parents[2] / "private_documents"
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",

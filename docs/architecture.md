@@ -2,7 +2,7 @@
 
 ## Repository baseline
 
-Phase 1 provides a minimal FastAPI application, environment-based application name/CORS settings, a liveness endpoint, and health tests. Phase 2 adds synchronous SQLAlchemy 2.x persistence, PostgreSQL/pgvector via Docker Compose, and Alembic. This remains a modular monolith; no frontend, upload, extraction, authentication, embedding, or RAG behavior is implemented by the database foundation.
+Phase 1 provides a minimal FastAPI application, environment-based application name/CORS settings, a liveness endpoint, and health tests. Phase 2 adds synchronous SQLAlchemy 2.x persistence, PostgreSQL/pgvector via Docker Compose, and Alembic. Phase 3 adds document upload, private local storage, and synchronous page text extraction. Authentication, chunking, embedding, and RAG remain unimplemented.
 
 No secrets or credentials belong in this document.
 
@@ -96,6 +96,38 @@ DocMind/
 ```
 
 This is a target layout, not a claim that these files already exist. Keep router functions thin; put business rules in services and persistence queries in repositories. Avoid importing database or model clients from UI components.
+
+### Phase 3 document API and storage
+
+The backend exposes document operations at `/api/v1/documents` and temporary unversioned aliases. Local development stores opaque UUID `.pdf` keys under `DOCMIND_DOCUMENT_STORAGE_DIR`, outside the frontend. Uploads are streamed to disk under `DOCMIND_MAX_UPLOAD_BYTES`, checked for a `.pdf` extension, PDF MIME type, and `%PDF-` signature, then opened with PyMuPDF. Extraction is synchronous; a document is saved as `ready` only when at least one page contains extractable text. Scanned PDFs are rejected as having no extractable text because OCR is not part of Phase 3.
+
+Authentication is not implemented. For temporary development, document endpoints require `X-User-ID` and scope every database query by that UUID. This is not authentication: callers can claim another user's UUID. Do not deploy this API with real user data before replacing this header with an authenticated principal.
+
+Example request (PowerShell/Postman form-data):
+
+```http
+POST /api/v1/documents HTTP/1.1
+X-User-ID: 6d157071-8514-4cbc-8e69-3f35cde54f22
+Content-Type: multipart/form-data
+
+file: [select a PDF]
+```
+
+Successful response (`201 Created`):
+
+```json
+{
+  "id": "57c20b77-10ce-43ad-9d7e-f24f98212a64",
+  "original_filename": "report.pdf",
+  "size_bytes": 82314,
+  "sha256": "<64 lowercase hexadecimal characters>",
+  "page_count": 4,
+  "status": "ready",
+  "created_at": "2026-12-31T10:00:00Z"
+}
+```
+
+Use `GET /api/v1/documents` to list, `GET /api/v1/documents/{id}` to inspect, and `DELETE /api/v1/documents/{id}` to delete. Set the same `X-User-ID` header on each request. Swagger is available at `/docs`; use its **Authorize**-style header facility only if configured, otherwise supply the header with Postman or curl. Expected client errors include 413 for oversize, 415 for type/signature mismatch, 422 for empty/corrupt/no-text PDFs, and 409 for an owner-scoped duplicate.
 
 ## Responsibilities of important files
 

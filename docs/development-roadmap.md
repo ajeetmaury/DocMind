@@ -33,12 +33,11 @@ Phase 1 established the FastAPI entry point, environment configuration, CORS, an
 
 ### Phase 3 — PDF upload and ingestion
 
-- Add private storage adapter, upload validation, document listing/deletion, and ingestion job status.
-- Extract text page by page with PyMuPDF; define behavior for empty, encrypted, malformed, and image-only PDFs.
-- Implement chunking with overlap, provenance, embedding batches, and persistence.
-- Add retry behavior and tests with synthetic or public-domain PDFs.
+- Add a private local storage adapter, upload validation, owner-scoped document listing/detail/deletion, and per-owner SHA-256 duplicate detection.
+- Extract page text and metadata with PyMuPDF; reject empty, encrypted, malformed, and image-only/no-text PDFs.
+- Chunking, embedding, durable ingestion jobs, and retries are deferred.
 
-**Exit criteria:** a valid PDF reaches `ready` with page-aware chunks and vectors; failures have actionable safe states; deletion removes associated data and storage objects.
+**Phase 3 implementation boundary:** a valid text-bearing PDF reaches `ready` with persisted file and page count. Extracted page text is returned by the extraction service but is not stored or chunked. Scanned PDFs require OCR, which is not included. The temporary `X-User-ID` header scopes queries but is caller-controlled and must be replaced before production.
 
 ### Phase 4 — Basic retrieval and cited question answering
 
